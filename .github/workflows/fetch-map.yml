@@ -1,0 +1,42 @@
+name: Fetch Travian map.sql
+
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-map:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download map.sql
+        run: |
+          mkdir -p maps
+          DATE=$(date -u +%Y-%m-%d)
+          curl -fsSL "https://ts31.x3.international.travian.com/map.sql" -o "maps/${DATE}.sql"
+          cp "maps/${DATE}.sql" "maps/latest.sql"
+          echo "[" > maps/index.json
+          FIRST=1
+          for f in $(ls -1 maps/ | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql$' | sort -r); do
+            if [ $FIRST -eq 0 ]; then
+              echo "," >> maps/index.json
+            fi
+            printf '  "%s"' "$f" >> maps/index.json
+            FIRST=0
+          done
+          echo "" >> maps/index.json
+          echo "]" >> maps/index.json
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add maps/
+          git diff --staged --quiet || git commit -m "Update map.sql ($(date -u +%Y-%m-%d))"
+          git push
